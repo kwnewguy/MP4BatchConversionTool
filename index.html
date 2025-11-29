@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>无损 MOV 转 MP4 (GitHub Pages 版)</title>
-    <script src="https://unpkg.com/@ffmpeg/ffmpeg@0.11.6/dist/ffmpeg.min.js"></script>
+    <title>无损 MOV 转 MP4 (修复版)</title>
+    <script src="https://unpkg.com/@ffmpeg/ffmpeg@0.11.0/dist/ffmpeg.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <style>
         :root {
@@ -30,8 +30,8 @@
         }
         h1 { margin-top: 0; color: #111827; font-size: 24px; }
         .badge {
-            background: #e0e7ff;
-            color: #4338ca;
+            background: #dcfce7;
+            color: #166534;
             padding: 4px 10px;
             border-radius: 99px;
             font-size: 0.75em;
@@ -40,7 +40,6 @@
             margin-left: 10px;
         }
         
-        /* Upload Area */
         .upload-area {
             border: 2px dashed var(--border);
             border-radius: 12px;
@@ -54,7 +53,6 @@
         .upload-area:hover { border-color: var(--primary); background: #eff6ff; }
         input[type="file"] { display: none; }
         
-        /* Controls */
         .controls {
             display: flex;
             gap: 12px;
@@ -73,10 +71,9 @@
         }
         button:hover { opacity: 0.9; }
         button:disabled { opacity: 0.5; cursor: not-allowed; background: #9ca3af; }
-        button.secondary { background: #4b5563; }
         button.success { background: #059669; }
+        button.secondary { background: #4b5563; }
 
-        /* File List */
         .file-list {
             list-style: none;
             padding: 0;
@@ -93,7 +90,6 @@
             align-items: center;
             font-size: 14px;
         }
-        .file-item:last-child { border-bottom: none; }
         .file-info { display: flex; flex-direction: column; }
         .file-name { font-weight: 600; color: #374151; }
         .file-status { font-size: 12px; color: #6b7280; margin-top: 4px; }
@@ -112,7 +108,6 @@
             border-radius: 6px;
             display: none;
         }
-        .download-btn:hover { background: #e0e7ff; }
 
         #log {
             margin-top: 24px;
@@ -131,9 +126,9 @@
 <body>
 
 <div class="container">
-    <h1>MOV 转 MP4 工具 <span class="badge">GH Pages 专版</span></h1>
+    <h1>MOV 转 MP4 工具 <span class="badge">已修复兼容性</span></h1>
     <p style="color:#6b7280; font-size: 14px; margin-bottom: 20px;">
-        100% 本地运行，不上传服务器。无损模式 (Remux)，保持原画质。
+        专为 GitHub Pages 优化。无损 Remux 模式，不上传服务器。
     </p>
 
     <div class="upload-area" onclick="document.getElementById('fileInput').click()">
@@ -161,37 +156,34 @@
     let selectedFiles = [];
     let convertedFiles = []; 
 
-    // 日志功能
     const logArea = document.getElementById('log');
     function log(message) {
         logArea.textContent += `> ${message}\n`;
         logArea.scrollTop = logArea.scrollHeight;
     }
 
-    // 加载 FFmpeg (使用单线程核心，适配 GitHub Pages)
     async function loadFFmpeg() {
         try {
-            log("正在加载单线程 FFmpeg 核心 (首次可能较慢)...");
+            log("正在加载单线程核心 (版本配对: JS 0.11.0 + Core 0.11.1)...");
             
-            // 关键点：指定使用 core-st (Single Threaded) 版本
+            // 修正：使用 0.11.0 的 createFFmpeg 配合 0.11.1 的 core-st
             ffmpeg = createFFmpeg({
                 log: true,
+                // 使用官方 unpkg 镜像的单线程版本
                 corePath: 'https://unpkg.com/@ffmpeg/core-st@0.11.1/dist/ffmpeg-core.js'
             });
             
             await ffmpeg.load();
-            log("✅ 引擎加载成功！请选择文件。");
+            log("✅ 引擎加载成功！不再报错 proxy_main。");
             document.getElementById('convertBtn').disabled = false;
         } catch (e) {
-            log(`❌ 加载失败: ${e.message}`);
+            log(`❌ 致命错误: ${e.message}`);
             console.error(e);
         }
     }
 
-    // 页面加载时自动初始化
     window.onload = loadFFmpeg;
 
-    // 文件选择
     document.getElementById('fileInput').addEventListener('change', function(e) {
         const files = Array.from(e.target.files);
         if (files.length > 10) {
@@ -224,7 +216,7 @@
 
     async function startConversion() {
         if (!ffmpeg || !ffmpeg.isLoaded()) {
-            log("FFmpeg 尚未加载完成，请稍候...");
+            log("FFmpeg 尚未就绪。");
             return;
         }
         
@@ -244,22 +236,16 @@
             log(`[${i+1}/${selectedFiles.length}] 处理中: ${file.name}`);
 
             try {
-                // 1. 写入文件
                 ffmpeg.FS('writeFile', file.name, await fetchFile(file));
-
-                // 2. 计算输出文件名
                 const outputName = file.name.replace(/\.[^/.]+$/, "") + ".mp4";
 
-                // 3. 执行转换 (Copy stream)
-                // -c copy: 直接复制流，不重新编码，速度最快，无画质损失
+                // -c copy 指令：无损，极快
                 await ffmpeg.run('-i', file.name, '-c', 'copy', outputName);
 
-                // 4. 读取结果
                 const data = ffmpeg.FS('readFile', outputName);
                 const blob = new Blob([data.buffer], { type: 'video/mp4' });
                 const url = URL.createObjectURL(blob);
 
-                // 5. 更新 UI
                 dlLink.href = url;
                 dlLink.download = outputName;
                 dlLink.style.display = 'inline-block';
@@ -269,7 +255,6 @@
                 
                 convertedFiles.push({ name: outputName, data: blob });
 
-                // 清理内存
                 ffmpeg.FS('unlink', file.name);
                 ffmpeg.FS('unlink', outputName);
 
@@ -277,7 +262,11 @@
                 console.error(err);
                 statusEl.className = 'file-status status-error';
                 statusEl.innerText = '❌ 失败';
-                log(`错误: 可能是源文件编码不兼容 MP4 容器。`);
+                log(`错误: ${err.message}`);
+                // 如果是 -c copy 失败，通常是因为源格式不兼容 mp4
+                if(err.message && err.message.includes("Tag")) {
+                     log("提示：源视频编码可能不被 MP4 容器支持。");
+                }
             }
         }
 
@@ -305,7 +294,7 @@
         
         const a = document.createElement('a');
         a.href = url;
-        a.download = "converted_videos.zip";
+        a.download = "videos.zip";
         a.click();
         
         zipBtn.innerText = "打包下载 ZIP";
